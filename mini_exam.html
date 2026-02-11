@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Mini Exam System</title>
+<style>
+body { font-family: Arial; background:#000; color:#fff; display:flex; justify-content:center; align-items:flex-start; padding-top:20px; min-height:100vh; margin:0; }
+.container { background:#111; padding:30px; border-radius:20px; width:600px; box-shadow:0 0 30px rgba(0,255,255,0.2); margin-bottom:20px; }
+h2 { color:#f39c12; margin-bottom:15px; text-align:center; }
+input, textarea { padding:10px; width:95%; border-radius:8px; border:none; margin:5px 0; }
+button { width:100%; padding:12px; margin:8px 0; font-size:16px; border:none; border-radius:10px; cursor:pointer; transition:0.2s; }
+button:hover { transform:scale(1.05); }
+.option1 { background:#1abc9c; color:#000; }
+.option2 { background:#e74c3c; color:#fff; }
+.option3 { background:#3498db; color:#fff; }
+.option4 { background:#f1c40f; color:#000; }
+#timer { font-size:18px; color:#e74c3c; margin-bottom:15px; text-align:center; }
+hr { border:1px solid #444; margin:20px 0; }
+ul { padding-left:20px; }
+</style>
+</head>
+<body>
+<div class="container" id="examBox">
+<h2>Enter Access Code</h2>
+<input type="password" placeholder="Admin or Student Code" id="accessCodeInput"/>
+<button onclick="checkAccess()">Enter</button>
+</div>
+
+<script>
+// ====== Codes ======
+let ADMIN_CODE = "tanviradmin"; // Personal Admin Code - Only you
+let STUDENT_CODE = "freeexam"; // Free for all students
+
+let quiz = [];
+let shuffledQuiz = [], current=0, score=0, studentName="";
+let timer, timeLeft=30;
+let allResults = [];
+
+// ====== Access Check ======
+function checkAccess(){
+    let code = document.getElementById("accessCodeInput").value.trim();
+    if(code===ADMIN_CODE){
+        loadAdminPage();
+    } else if(code===STUDENT_CODE){
+        loadStudentPage();
+    } else {
+        alert("Wrong Code! Access Denied.");
+    }
+}
+
+// ====== Admin Page ======
+function loadAdminPage(){
+    let saved = localStorage.getItem('savedQuiz');
+    if(saved) quiz = JSON.parse(saved);
+
+    document.getElementById("examBox").innerHTML = `
+    <h2>Admin Panel</h2>
+    <input type="text" placeholder="Enter Student Name" id="nameInput"/>
+    <button onclick="startExam()">Start Exam</button>
+    <hr>
+    <h2>Add Question (Auto-Fill)</h2>
+    <textarea id="copyBox" rows="6" placeholder="Copy Question here like:
+Question: Your question
+Option1: ...
+Option2: ...
+Option3: ...
+Option4: ...
+Answer: Correct Option"></textarea>
+    <button onclick="autoFill()">Fill Fields</button>
+    <input type="text" placeholder="Question" id="questionInput"/>
+    <input type="text" placeholder="Option 1" id="opt1"/>
+    <input type="text" placeholder="Option 2" id="opt2"/>
+    <input type="text" placeholder="Option 3" id="opt3"/>
+    <input type="text" placeholder="Option 4" id="opt4"/>
+    <input type="text" placeholder="Correct Answer" id="answerInput"/>
+    <button onclick="addQuestion()">Add Question</button>
+    <button onclick="clearQuestions()">Clear All Questions</button>
+    <hr>
+    <button onclick="viewResults()">View All Results</button>
+    `;
+}
+
+// ====== Student Page ======
+function loadStudentPage(){
+    let saved = localStorage.getItem('savedQuiz');
+    if(!saved){ alert("No Questions Available! Ask Admin."); return; }
+    quiz = JSON.parse(saved);
+
+    document.getElementById("examBox").innerHTML = `
+        <h2>Student Exam</h2>
+        <input type="text" placeholder="Enter Your Name" id="nameInput"/>
+        <button onclick="startExam()">Start Exam</button>
+    `;
+}
+
+// ====== Auto Fill ======
+function autoFill(){
+    const text = document.getElementById("copyBox").value.trim();
+    const lines = text.split("\n");
+    if(lines.length<6){ alert("Please copy all lines"); return; }
+    document.getElementById("questionInput").value = lines[0].replace("Question:","").trim();
+    document.getElementById("opt1").value = lines[1].replace("Option1:","").trim();
+    document.getElementById("opt2").value = lines[2].replace("Option2:","").trim();
+    document.getElementById("opt3").value = lines[3].replace("Option3:","").trim();
+    document.getElementById("opt4").value = lines[4].replace("Option4:","").trim();
+    document.getElementById("answerInput").value = lines[5].replace("Answer:","").trim();
+}
+
+// ====== Add / Clear Question ======
+function addQuestion(){
+    const q = document.getElementById("questionInput").value.trim();
+    const o1 = document.getElementById("opt1").value.trim();
+    const o2 = document.getElementById("opt2").value.trim();
+    const o3 = document.getElementById("opt3").value.trim();
+    const o4 = document.getElementById("opt4").value.trim();
+    const ans = document.getElementById("answerInput").value.trim();
+    if(!q || !o1 || !o2 || !o3 || !o4 || !ans){ alert("Fill all fields"); return; }
+    quiz.push({ question:q, options:[o1,o2,o3,o4], answer:ans });
+    localStorage.setItem('savedQuiz', JSON.stringify(quiz));
+    document.getElementById("questionInput").value="";
+    document.getElementById("opt1").value="";
+    document.getElementById("opt2").value="";
+    document.getElementById("opt3").value="";
+    document.getElementById("opt4").value="";
+    document.getElementById("answerInput").value="";
+    document.getElementById("copyBox").value="";
+    alert("Question added! Total Questions: "+quiz.length);
+}
+function clearQuestions(){
+    localStorage.removeItem('savedQuiz');
+    quiz=[];
+    alert("All Questions Cleared!");
+}
+
+// ====== Start Exam ======
+function startExam(){
+    studentName = document.getElementById("nameInput").value.trim();
+    if(studentName===""){ alert("Enter Name"); return; }
+    if(quiz.length===0){ alert("No Questions! Ask Admin."); return; }
+    shuffledQuiz = quiz.sort(()=>0.5-Math.random());
+    current=0; score=0; timeLeft=30;
+
+    document.getElementById("examBox").innerHTML = `
+        <h2>Exam in Progress</h2>
+        <div id="timer">Time Left: ${timeLeft} sec</div>
+        <div id="question"></div>
+        <div id="options"></div>
+        <button onclick="nextQuestion()">Next</button>
+    `;
+    loadQuestion();
+    startTimer();
+}
+
+function loadQuestion(){
+    timeLeft=30;
+    const q = shuffledQuiz[current];
+    document.getElementById("question").innerText = q.question;
+    const optDiv = document.getElementById("options");
+    optDiv.innerHTML="";
+    q.options.forEach((opt,i)=>{
+        const btn = document.createElement("button");
+        btn.innerText = opt;
+        btn.className="option"+(i+1);
+        btn.onclick = ()=>checkAnswer(opt);
+        optDiv.appendChild(btn);
+    });
+}
+
+function checkAnswer(selected){
+    if(selected===shuffledQuiz[current].answer) score++;
+}
+
+function nextQuestion(){
+    current++;
+    if(current<shuffledQuiz.length) loadQuestion();
+    else finishExam();
+}
+
+function finishExam(){
+    clearInterval(timer);
+    allResults.push({name:studentName, score:score, total:shuffledQuiz.length, questions:shuffledQuiz});
+    document.getElementById("examBox").innerHTML = `
+        <h2>Exam Finished!</h2>
+        <p>Admin will see your Score & Correct Answers.</p>
+        <button onclick="checkAccess()">Back to Login</button>
+    `;
+}
+
+function startTimer(){
+    timer=setInterval(()=>{
+        timeLeft--;
+        document.getElementById("timer").innerText="Time Left: "+timeLeft+" sec";
+        if(timeLeft<=0) nextQuestion();
+    },1000);
+}
+
+// ====== View Results ======
+function viewResults(){
+    if(allResults.length===0){ alert("No results yet"); return; }
+    let list="<h2>All Student Results</h2><ul>";
+    allResults.forEach(r=>{
+        list+=`<li><b>${r.name}</b> → ${r.score}/${r.total}<br>Correct Answers:<ul>`;
+        r.questions.forEach((q,idx)=>{ list+=`<li>Q${idx+1}: ${q.answer}</li>`; });
+        list+="</ul></li><hr>";
+    });
+    list+="</ul><button onclick='loadAdminPage()'>Back</button>";
+    document.getElementById("examBox").innerHTML=list;
+}
+</script>
+</body>
+</html>
